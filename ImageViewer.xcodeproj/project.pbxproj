@@ -1,0 +1,351 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0BD15FA026A2C2F32449DC34 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26AA699FB7EE3EF1505405C1 /* AppDelegate.swift */; };
+		88BDCE03E0FE62363AE98F92 /* CommandRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099465B44C8D673D3DD05025 /* CommandRouter.swift */; };
+		9D26E1E3BDFCB2E2DCD28938 /* MainMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C2A63E9727168BF1A55FB16 /* MainMenu.swift */; };
+		2469513493AB91CD69460AAC /* MainWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533A217E85FB2AF2D6B878CE /* MainWindowController.swift */; };
+		820390663DC8554DDB1D170F /* BrowserActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8832564450EA762F5790EC /* BrowserActions.swift */; };
+		9F9A0FDBFAB070B2C6BA7805 /* BrowserToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B9047984EF691685C76761 /* BrowserToolbar.swift */; };
+		196760D9CE636564C663734F /* BrowserViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B56DC6B85D508A9E4546814 /* BrowserViewController.swift */; };
+		BF2B224F81B6700C223ADBC9 /* FolderTreeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3A359BB6ECF33782078DF5D /* FolderTreeViewController.swift */; };
+		F1A0B1D93FBBDDA8E9DE965A /* InspectorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 397B5734F59D5FD9B5BA9201 /* InspectorViewController.swift */; };
+		3CB7609664DA61185BED52CC /* ThumbnailViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 550164A00955EC49326C3A7D /* ThumbnailViewController.swift */; };
+		773E61BF77AC31DD06B58786 /* AdjustmentsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D158D6502DAA1C9A97B54890 /* AdjustmentsWindowController.swift */; };
+		07E07C24E1137BC7DAB04FA9 /* CropWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5EAA2A29830513021766309 /* CropWindowController.swift */; };
+		3FF8C443272759B6A392B8F3 /* DrawBoardWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB2B87BE03A28C10D42EC3F0 /* DrawBoardWindowController.swift */; };
+		1DFD3EEE9ED77033C1A71D12 /* ImageProcessing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F32B4C488D7C4380AE36E62 /* ImageProcessing.swift */; };
+		B33E1DC8079BE7D9AE67A961 /* ResizeWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE65044E897AB231105661C5 /* ResizeWindowController.swift */; };
+		FAB79A0C4B7DCCB76DCE4D3A /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 062BEAB4FAA3024738202D77 /* AppSettings.swift */; };
+		7343B165DA776ADD42A7D8EC /* FolderTreeDataSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3295F6CDA1A294AF58450843 /* FolderTreeDataSource.swift */; };
+		DE0FD17E481F3E0E9BA228A5 /* ImageItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B49D24BE6E1376856A25E7B6 /* ImageItem.swift */; };
+		320C3ACA556E4F4F75A36A02 /* ThumbnailCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E806AE4E37C76D18E234667 /* ThumbnailCache.swift */; };
+		AC051458825BC6CB8DE47BF3 /* BatchConvertWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E2820340B3241491EECEBA /* BatchConvertWindowController.swift */; };
+		7D8CCC9997428D086353F775 /* HistogramWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF64DEE189E2AFFCB657825 /* HistogramWindowController.swift */; };
+		0B0EF3DA2DB1092C38582C73 /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A937AF40A6D21CC158E6E8B /* SettingsWindowController.swift */; };
+		803B80D5F4EF5AC9728BEBB9 /* Utilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = F66DEE734403789C788CFC3E /* Utilities.swift */; };
+		4A3203F95016EE0DA5E3D18B /* CompareWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D935121375436481BD2A16AB /* CompareWindowController.swift */; };
+		8CA59379626E8201BAA3A4DC /* FullScreenWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C6D4FF80A6D0ED6AF5E38CB /* FullScreenWindowController.swift */; };
+		38F7D3E3126C77D9A506D6C0 /* ImageViewerWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECE682E39B1E1718825F5D95 /* ImageViewerWindowController.swift */; };
+		7A41DC52498F502AA994AEC5 /* ZoomImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 124E64E12CD43C9E2D2AFB63 /* ZoomImageView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		26AA699FB7EE3EF1505405C1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/App/AppDelegate.swift"; sourceTree = "<group>"; };
+		099465B44C8D673D3DD05025 /* CommandRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/App/CommandRouter.swift"; sourceTree = "<group>"; };
+		9C2A63E9727168BF1A55FB16 /* MainMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/App/MainMenu.swift"; sourceTree = "<group>"; };
+		533A217E85FB2AF2D6B878CE /* MainWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/App/MainWindowController.swift"; sourceTree = "<group>"; };
+		DB8832564450EA762F5790EC /* BrowserActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Browser/BrowserActions.swift"; sourceTree = "<group>"; };
+		95B9047984EF691685C76761 /* BrowserToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Browser/BrowserToolbar.swift"; sourceTree = "<group>"; };
+		4B56DC6B85D508A9E4546814 /* BrowserViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Browser/BrowserViewController.swift"; sourceTree = "<group>"; };
+		E3A359BB6ECF33782078DF5D /* FolderTreeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Browser/FolderTreeViewController.swift"; sourceTree = "<group>"; };
+		397B5734F59D5FD9B5BA9201 /* InspectorViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Browser/InspectorViewController.swift"; sourceTree = "<group>"; };
+		550164A00955EC49326C3A7D /* ThumbnailViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Browser/ThumbnailViewController.swift"; sourceTree = "<group>"; };
+		D158D6502DAA1C9A97B54890 /* AdjustmentsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Editing/AdjustmentsWindowController.swift"; sourceTree = "<group>"; };
+		F5EAA2A29830513021766309 /* CropWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Editing/CropWindowController.swift"; sourceTree = "<group>"; };
+		FB2B87BE03A28C10D42EC3F0 /* DrawBoardWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Editing/DrawBoardWindowController.swift"; sourceTree = "<group>"; };
+		3F32B4C488D7C4380AE36E62 /* ImageProcessing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Editing/ImageProcessing.swift"; sourceTree = "<group>"; };
+		DE65044E897AB231105661C5 /* ResizeWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Editing/ResizeWindowController.swift"; sourceTree = "<group>"; };
+		062BEAB4FAA3024738202D77 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Models/AppSettings.swift"; sourceTree = "<group>"; };
+		3295F6CDA1A294AF58450843 /* FolderTreeDataSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Models/FolderTreeDataSource.swift"; sourceTree = "<group>"; };
+		B49D24BE6E1376856A25E7B6 /* ImageItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Models/ImageItem.swift"; sourceTree = "<group>"; };
+		0E806AE4E37C76D18E234667 /* ThumbnailCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Models/ThumbnailCache.swift"; sourceTree = "<group>"; };
+		83E2820340B3241491EECEBA /* BatchConvertWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Tools/BatchConvertWindowController.swift"; sourceTree = "<group>"; };
+		6FF64DEE189E2AFFCB657825 /* HistogramWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Tools/HistogramWindowController.swift"; sourceTree = "<group>"; };
+		6A937AF40A6D21CC158E6E8B /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Tools/SettingsWindowController.swift"; sourceTree = "<group>"; };
+		F66DEE734403789C788CFC3E /* Utilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Tools/Utilities.swift"; sourceTree = "<group>"; };
+		D935121375436481BD2A16AB /* CompareWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Viewer/CompareWindowController.swift"; sourceTree = "<group>"; };
+		3C6D4FF80A6D0ED6AF5E38CB /* FullScreenWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Viewer/FullScreenWindowController.swift"; sourceTree = "<group>"; };
+		ECE682E39B1E1718825F5D95 /* ImageViewerWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Viewer/ImageViewerWindowController.swift"; sourceTree = "<group>"; };
+		124E64E12CD43C9E2D2AFB63 /* ZoomImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Viewer/ZoomImageView.swift"; sourceTree = "<group>"; };
+		43B36AB7C3C8C4BDD0C869A7 /* ImageViewer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ImageViewer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		CF5BDB0BEAFE176F9629192A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		ADCF10F76EBF2A74473E9DC4 = {
+			isa = PBXGroup;
+			children = (
+				9642F1047C1002A1EE72F0DB /* Sources */,
+				00C45FD35CB0F9C5F764F070 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		9642F1047C1002A1EE72F0DB /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				26AA699FB7EE3EF1505405C1 /* AppDelegate.swift */,
+				099465B44C8D673D3DD05025 /* CommandRouter.swift */,
+				9C2A63E9727168BF1A55FB16 /* MainMenu.swift */,
+				533A217E85FB2AF2D6B878CE /* MainWindowController.swift */,
+				DB8832564450EA762F5790EC /* BrowserActions.swift */,
+				95B9047984EF691685C76761 /* BrowserToolbar.swift */,
+				4B56DC6B85D508A9E4546814 /* BrowserViewController.swift */,
+				E3A359BB6ECF33782078DF5D /* FolderTreeViewController.swift */,
+				397B5734F59D5FD9B5BA9201 /* InspectorViewController.swift */,
+				550164A00955EC49326C3A7D /* ThumbnailViewController.swift */,
+				D158D6502DAA1C9A97B54890 /* AdjustmentsWindowController.swift */,
+				F5EAA2A29830513021766309 /* CropWindowController.swift */,
+				FB2B87BE03A28C10D42EC3F0 /* DrawBoardWindowController.swift */,
+				3F32B4C488D7C4380AE36E62 /* ImageProcessing.swift */,
+				DE65044E897AB231105661C5 /* ResizeWindowController.swift */,
+				062BEAB4FAA3024738202D77 /* AppSettings.swift */,
+				3295F6CDA1A294AF58450843 /* FolderTreeDataSource.swift */,
+				B49D24BE6E1376856A25E7B6 /* ImageItem.swift */,
+				0E806AE4E37C76D18E234667 /* ThumbnailCache.swift */,
+				83E2820340B3241491EECEBA /* BatchConvertWindowController.swift */,
+				6FF64DEE189E2AFFCB657825 /* HistogramWindowController.swift */,
+				6A937AF40A6D21CC158E6E8B /* SettingsWindowController.swift */,
+				F66DEE734403789C788CFC3E /* Utilities.swift */,
+				D935121375436481BD2A16AB /* CompareWindowController.swift */,
+				3C6D4FF80A6D0ED6AF5E38CB /* FullScreenWindowController.swift */,
+				ECE682E39B1E1718825F5D95 /* ImageViewerWindowController.swift */,
+				124E64E12CD43C9E2D2AFB63 /* ZoomImageView.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		00C45FD35CB0F9C5F764F070 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				43B36AB7C3C8C4BDD0C869A7 /* ImageViewer.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C65D57F11134814F5A1921CA /* ImageViewer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D28A2B497FA98060CD1B56AC /* Build configuration list for PBXNativeTarget "ImageViewer" */;
+			buildPhases = (
+				1CDF2F71A52B082132B04DFF /* Sources */,
+				CF5BDB0BEAFE176F9629192A /* Frameworks */,
+				C02F1309AF4906C92F1EAD44 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ImageViewer;
+			productName = ImageViewer;
+			productReference = 43B36AB7C3C8C4BDD0C869A7 /* ImageViewer.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EBBEC97A204AFEC28CEF4D43 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					C65D57F11134814F5A1921CA = {
+						CreatedOnToolsVersion = "15.0";
+					};
+				};
+			};
+			buildConfigurationList = 3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "ImageViewer" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = ADCF10F76EBF2A74473E9DC4;
+			productRefGroup = 00C45FD35CB0F9C5F764F070 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C65D57F11134814F5A1921CA /* ImageViewer */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C02F1309AF4906C92F1EAD44 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1CDF2F71A52B082132B04DFF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0BD15FA026A2C2F32449DC34 /* AppDelegate.swift in Sources */,
+				88BDCE03E0FE62363AE98F92 /* CommandRouter.swift in Sources */,
+				9D26E1E3BDFCB2E2DCD28938 /* MainMenu.swift in Sources */,
+				2469513493AB91CD69460AAC /* MainWindowController.swift in Sources */,
+				820390663DC8554DDB1D170F /* BrowserActions.swift in Sources */,
+				9F9A0FDBFAB070B2C6BA7805 /* BrowserToolbar.swift in Sources */,
+				196760D9CE636564C663734F /* BrowserViewController.swift in Sources */,
+				BF2B224F81B6700C223ADBC9 /* FolderTreeViewController.swift in Sources */,
+				F1A0B1D93FBBDDA8E9DE965A /* InspectorViewController.swift in Sources */,
+				3CB7609664DA61185BED52CC /* ThumbnailViewController.swift in Sources */,
+				773E61BF77AC31DD06B58786 /* AdjustmentsWindowController.swift in Sources */,
+				07E07C24E1137BC7DAB04FA9 /* CropWindowController.swift in Sources */,
+				3FF8C443272759B6A392B8F3 /* DrawBoardWindowController.swift in Sources */,
+				1DFD3EEE9ED77033C1A71D12 /* ImageProcessing.swift in Sources */,
+				B33E1DC8079BE7D9AE67A961 /* ResizeWindowController.swift in Sources */,
+				FAB79A0C4B7DCCB76DCE4D3A /* AppSettings.swift in Sources */,
+				7343B165DA776ADD42A7D8EC /* FolderTreeDataSource.swift in Sources */,
+				DE0FD17E481F3E0E9BA228A5 /* ImageItem.swift in Sources */,
+				320C3ACA556E4F4F75A36A02 /* ThumbnailCache.swift in Sources */,
+				AC051458825BC6CB8DE47BF3 /* BatchConvertWindowController.swift in Sources */,
+				7D8CCC9997428D086353F775 /* HistogramWindowController.swift in Sources */,
+				0B0EF3DA2DB1092C38582C73 /* SettingsWindowController.swift in Sources */,
+				803B80D5F4EF5AC9728BEBB9 /* Utilities.swift in Sources */,
+				4A3203F95016EE0DA5E3D18B /* CompareWindowController.swift in Sources */,
+				8CA59379626E8201BAA3A4DC /* FullScreenWindowController.swift in Sources */,
+				38F7D3E3126C77D9A506D6C0 /* ImageViewerWindowController.swift in Sources */,
+				7A41DC52498F502AA994AEC5 /* ZoomImageView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A6259B448A9EF72F89722E80 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = "YES";
+				CLANG_ENABLE_MODULES = "YES";
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				ENABLE_USER_SCRIPT_SANDBOXING = "YES";
+				GENERATE_INFOPLIST_FILE = "YES";
+				INFOPLIST_KEY_CFBundleDisplayName = "ImageViewer";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = "12.0";
+				MARKETING_VERSION = "0.1.0";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.small32.ImageViewer";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = "macosx";
+				SWIFT_EMIT_LOC_STRINGS = "YES";
+				SWIFT_STRICT_CONCURRENCY = "minimal";
+				SWIFT_VERSION = "5.0";
+				GCC_OPTIMIZATION_LEVEL = "0";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+			};
+			name = Debug;
+		};
+		6EB065DD8543A569358F3155 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = "YES";
+				CLANG_ENABLE_MODULES = "YES";
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				ENABLE_USER_SCRIPT_SANDBOXING = "YES";
+				GENERATE_INFOPLIST_FILE = "YES";
+				INFOPLIST_KEY_CFBundleDisplayName = "ImageViewer";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = "12.0";
+				MARKETING_VERSION = "0.1.0";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.small32.ImageViewer";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = "macosx";
+				SWIFT_EMIT_LOC_STRINGS = "YES";
+				SWIFT_STRICT_CONCURRENCY = "minimal";
+				SWIFT_VERSION = "5.0";
+				SWIFT_COMPILATION_MODE = "wholemodule";
+			};
+			name = Release;
+		};
+		FAF05FA3B9540408EA10B3FA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		C3AD4418E42D5560B4DAA7A3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 12.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				ONLY_ACTIVE_ARCH = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		D28A2B497FA98060CD1B56AC /* Build configuration list for PBXNativeTarget "ImageViewer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A6259B448A9EF72F89722E80 /* Debug */,
+				6EB065DD8543A569358F3155 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3D29D9F3A882C4202964FB56 /* Build configuration list for PBXProject "ImageViewer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FAF05FA3B9540408EA10B3FA /* Debug */,
+				C3AD4418E42D5560B4DAA7A3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = EBBEC97A204AFEC28CEF4D43 /* Project object */;
+}

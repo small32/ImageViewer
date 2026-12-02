@@ -1,0 +1,14 @@
+# SwiftPM / Xcode 构建产物
+.build/
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# macOS
+.DS_Store
+*.swp
+
+# 本地参考与临时文件
+_refs/
+*.zip

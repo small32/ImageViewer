@@ -19,7 +19,7 @@ final class FullScreenContentView: NSView {
     }
 }
 
-final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegate {
+final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegate, NSWindowDelegate {
     private var items: [ImageItem]
     private var index: Int
     private let container = FullScreenContentView()
@@ -34,6 +34,7 @@ final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegat
     private var audioPlayer: AVAudioPlayer?
     private var panelsVisible = true
     private var hideWorkItem: DispatchWorkItem?
+    private var isDirty = false
 
     static var active: FullScreenWindowController?
 
@@ -51,15 +52,24 @@ final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegat
         let screen = NSScreen.main ?? NSScreen.screens[0]
         let window = FullScreenWindow(contentRect: screen.frame,
                                       styleMask: [.borderless], backing: .buffered, defer: false)
-        window.level = .screenSaver
+        window.level = .normal
         window.isOpaque = true
         super.init(window: window)
+        window.delegate = self
         buildUI()
         loadCurrent(animated: false)
         window.makeFirstResponder(zoomView)
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Cmd+W 等标准关闭路径也要先处理未保存的修改
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard confirmDiscardIfNeeded() else { return false }
+        stopSlideshow()
+        FullScreenWindowController.active = nil
+        return true
+    }
 
     deinit {
         slideshowTimer?.invalidate()
@@ -99,7 +109,9 @@ final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegat
         topStack.orientation = .horizontal
         topStack.spacing = 6
         topStack.edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
-        topStack.translatesAutoresizingMaskIntoConstraints = false
+        // documentView 必须使用 frame 布局，关掉自动转换，宽度在 rebuild 时按图片数量算
+        topStack.translatesAutoresizingMaskIntoConstraints = true
+        topStack.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
         topStrip.documentView = topStack
         topStrip.hasHorizontalScroller = true
         topStrip.drawsBackground = true
@@ -115,13 +127,18 @@ final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegat
             let button = NSButton(image: nil, target: self, action: #selector(stripTapped(_:)))
             button.tag = i
             button.bezelStyle = .texturedRounded
-            button.image = ImageLoader.thumbnailSync(for: item.url, maxPixel: 100)
             button.imageScaling = .scaleProportionallyUpOrDown
             button.translatesAutoresizingMaskIntoConstraints = false
             button.widthAnchor.constraint(equalToConstant: 84).isActive = true
             button.heightAnchor.constraint(equalToConstant: 76).isActive = true
+            // 缩略图异步生成，避免图片多时整条卡住
+            ThumbnailCache.shared.thumbnail(for: item.url, size: 76) { [weak button] image in
+                button?.image = image
+            }
             topStack.addArrangedSubview(button)
         }
+        topStack.frame = NSRect(x: 0, y: 0,
+                                width: max(1, CGFloat(items.count) * 90 + 16), height: 100)
         topStrip.flashScrollers()
     }
 
@@ -218,6 +235,7 @@ final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegat
 
     private func loadCurrent(animated: Bool) {
         guard items.indices.contains(index) else { return }
+        isDirty = false
         let item = items[index]
         if animated {
             let transition = CATransition()
@@ -288,6 +306,8 @@ final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegat
 
     private func navigate(_ step: Int) {
         guard !items.isEmpty else { return }
+        // 用户手动翻页时先处理未保存的修改；幻灯片自动播放不打断
+        if isDirty, slideshowTimer == nil, !confirmDiscardIfNeeded() { return }
         let target = index + step
         if target < 0 || target >= items.count {
             if AppSettings.shared.loopSlideshow { index = (target + items.count) % items.count }
@@ -302,8 +322,9 @@ final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegat
     }
 
     private func startSlideshow() {
-        if let path = AppSettings.shared.slideMusicPath,
-           let url = URL(string: path) ?? URL(fileURLWithPath: path) {
+        if let path = AppSettings.shared.slideMusicPath, !path.isEmpty {
+            let url = path.hasPrefix("file:") ? (URL(string: path) ?? URL(fileURLWithPath: path))
+                                             : URL(fileURLWithPath: path)
             audioPlayer = try? AVAudioPlayer(contentsOf: url)
             audioPlayer?.numberOfLoops = -1
             audioPlayer?.play()
@@ -324,32 +345,47 @@ final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegat
     private func transform(_ block: (NSImage) -> NSImage) {
         guard let image = zoomView.image else { return }
         zoomView.image = block(image)
+        isDirty = true
     }
 
     @objc func crop() {
         guard items.indices.contains(index) else { return }
-        CropWindowController.show(item: items[index]) { [weak self] image in self?.zoomView.image = image }
+        CropWindowController.show(item: items[index]) { [weak self] image in
+            self?.zoomView.image = image
+            self?.isDirty = true
+        }
     }
     @objc func draw() {
-        DrawBoardWindowController.show(image: zoomView.image) { [weak self] image in self?.zoomView.image = image }
+        DrawBoardWindowController.show(image: zoomView.image) { [weak self] image in
+            self?.zoomView.image = image
+            self?.isDirty = true
+        }
     }
     @objc func adjust() {
-        AdjustmentsWindowController.show(image: zoomView.image) { [weak self] image in self?.zoomView.image = image }
+        AdjustmentsWindowController.show(image: zoomView.image) { [weak self] image in
+            self?.zoomView.image = image
+            self?.isDirty = true
+        }
     }
     @objc func toggleInfo() { rightPanel.isHidden.toggle() }
     @objc func copyTo() { transferCurrent(move: false) }
     @objc func moveTo() { transferCurrent(move: true) }
 
     private func transferCurrent(move: Bool) {
-        guard items.indices.contains(index) else { return }
+        guard items.indices.contains(index), let window else { return }
         let item = items[index]
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.beginSheetModal(for: window!) { response in
+        panel.beginSheetModal(for: window) { response in
             guard response == .OK, let target = panel.url else { return }
+            // 目标就是原目录时直接返回，避免自己覆盖自己
+            if item.url.deletingLastPathComponent().standardizedFileURL == target.standardizedFileURL { return }
             let dest = target.appendingPathComponent(item.name)
             do {
+                if FileManager.default.fileExists(atPath: dest.path) {
+                    try FileManager.default.removeItem(at: dest)
+                }
                 if move { try FileManager.default.moveItem(at: item.url, to: dest) }
                 else { try FileManager.default.copyItem(at: item.url, to: dest) }
             } catch { NSAlert(error: error).runModal() }
@@ -359,13 +395,67 @@ final class FullScreenWindowController: NSWindowController, ZoomImageViewDelegat
     @objc func deleteCurrent() {
         guard items.indices.contains(index) else { return }
         let item = items[index]
+        let alert = NSAlert()
+        alert.messageText = "把 \(item.name) 移到废纸篓？"
+        alert.addButton(withTitle: "移到废纸篓")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
         try? FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
         items.remove(at: index)
+        if items.isEmpty {
+            closeWindow()
+            return
+        }
         index = min(index, items.count - 1)
+        isDirty = false
         loadCurrent(animated: false)
     }
 
+    /// 把内存中的修改写回原文件
+    @discardableResult
+    private func saveEdits() -> Bool {
+        guard items.indices.contains(index), let image = zoomView.image else { return true }
+        let url = items[index].url
+        guard let type = ImageProcessing.writableTypeIdentifier(for: url) else {
+            let alert = NSAlert()
+            alert.messageText = "该格式不支持原地保存"
+            alert.informativeText = "请在看图窗口中通过“另存为”保存修改。"
+            alert.runModal()
+            return false
+        }
+        let temp = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(UUID().uuidString).\(url.pathExtension)")
+        do {
+            try ImageProcessing.write(image, to: temp, typeIdentifier: type)
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: temp, resultingItemURL: nil)
+            ThumbnailCache.shared.invalidate(url: url)
+            NotificationCenter.default.post(name: .init("SIVFileChanged"), object: nil)
+            isDirty = false
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
+            NSAlert(error: error).runModal()
+            return false
+        }
+    }
+
+    private func confirmDiscardIfNeeded() -> Bool {
+        guard isDirty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "保存对图片的修改？"
+        alert.informativeText = "修改尚未写入文件，退出后将会丢失。"
+        alert.addButton(withTitle: "保存")
+        alert.addButton(withTitle: "不保存")
+        alert.addButton(withTitle: "取消")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return saveEdits()
+        case .alertSecondButtonReturn: return true
+        default: return false
+        }
+    }
+
     @objc func closeWindow() {
+        guard confirmDiscardIfNeeded() else { return }
         stopSlideshow()
         FullScreenWindowController.active = nil
         close()

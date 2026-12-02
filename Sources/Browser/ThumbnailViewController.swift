@@ -12,6 +12,7 @@ final class ThumbnailItem: NSCollectionViewItem {
         label.textColor = .secondaryLabelColor
         label.lineBreakMode = .byTruncatingMiddle
 
+        container.wantsLayer = true
         container.addSubview(imageView)
         container.addSubview(label)
         self.view = container
@@ -33,11 +34,8 @@ final class ThumbnailItem: NSCollectionViewItem {
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        let size = view.bounds.size
-        layer?.cornerRadius = 4
         imageView?.layer?.cornerRadius = 2
         imageView?.layer?.masksToBounds = true
-        _ = size
     }
 }
 
@@ -47,12 +45,22 @@ final class ThumbnailViewController: NSViewController, NSCollectionViewDataSourc
     var onFolderChange: ((URL) -> Void)?
 
     private let collectionView = NSCollectionView()
+    private let scrollView = NSScrollView()
     private let flowLayout = NSCollectionViewFlowLayout()
+    private var allItems: [ImageItem] = []
     private var items: [ImageItem] = []
     private var currentFolder: URL?
     private var loadToken: UUID = UUID()
+    private var filterText = ""
 
-    override func loadView() { view = collectionView }
+    override func loadView() {
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = .controlBackgroundColor
+        scrollView.documentView = collectionView
+        view = scrollView
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -61,6 +69,7 @@ final class ThumbnailViewController: NSViewController, NSCollectionViewDataSourc
         collectionView.collectionViewLayout = flowLayout
         collectionView.allowsMultipleSelection = true
         collectionView.allowsEmptySelection = true
+        collectionView.isSelectable = true
         collectionView.register(ThumbnailItem.self, forItemWithIdentifier: NSUserInterfaceItemIdentifier("ThumbnailItem"))
         collectionView.backgroundColors = [.controlBackgroundColor]
         updateLayout()
@@ -68,14 +77,16 @@ final class ThumbnailViewController: NSViewController, NSCollectionViewDataSourc
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        let width = collectionView.bounds.width
-        columns = max(1, Int(floor((width - 24) / (AppSettings.shared.thumbnailSize + 16))))
+        updateLayout()
     }
 
-    private var columns: Int = 4
+    private var lastLayoutSide: CGFloat = 0
 
     private func updateLayout() {
         let side = AppSettings.shared.thumbnailSize
+        // 尺寸没变就不动 layout，避免 viewDidLayout ↔ invalidateLayout 互相触发
+        guard side != lastLayoutSide else { return }
+        lastLayoutSide = side
         flowLayout.itemSize = NSSize(width: side + 16, height: side + 40)
         flowLayout.minimumInteritemSpacing = 8
         flowLayout.minimumLineSpacing = 10
@@ -95,11 +106,24 @@ final class ThumbnailViewController: NSViewController, NSCollectionViewDataSourc
                 .map { ImageItem(url: $0) }
             DispatchQueue.main.async {
                 guard let self, token == self.loadToken else { return }
-                self.items = urls
-                self.collectionView.reloadData()
-                self.onSelectionChanged?(self.selectedItems())
+                self.allItems = urls
+                self.applyFilter()
             }
         }
+    }
+
+    func setFilter(_ text: String) {
+        filterText = text
+        applyFilter()
+    }
+
+    private func applyFilter() {
+        let keyword = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        items = keyword.isEmpty
+            ? allItems
+            : allItems.filter { $0.name.localizedCaseInsensitiveContains(keyword) }
+        collectionView.reloadData()
+        onSelectionChanged?(selectedItems())
     }
 
     func refresh() {
@@ -109,23 +133,46 @@ final class ThumbnailViewController: NSViewController, NSCollectionViewDataSourc
 
     func select(item: ImageItem) {
         guard let index = items.firstIndex(where: { $0.url == item.url }) else { return }
-        collectionView.selectItems(at: Set([IndexPath(item: index, section: 0)]), scrollPosition: .centeredHorizontally)
+        collectionView.selectItems(at: Set([IndexPath(item: index, section: 0)]), scrollPosition: .centeredVertically)
+        onSelectionChanged?(selectedItems())
+    }
+
+    func index(of item: ImageItem) -> Int? {
+        items.firstIndex(where: { $0.url == item.url })
+    }
+
+    var itemCount: Int { items.count }
+
+    func selectAllItems() {
+        guard !items.isEmpty else { return }
+        collectionView.selectItems(at: Set(items.indices.map { IndexPath(item: $0, section: 0) }),
+                                   scrollPosition: [])
         onSelectionChanged?(selectedItems())
     }
 
     func selectedItems() -> [ImageItem] {
-        collectionView.selectionIndexes().compactMap { items[$0] }
+        collectionView.selectionIndexes().compactMap { items[safe: $0.item] }
     }
 
     func navigate(_ delta: Int) {
-        let current = collectionView.selectionIndexes().first?.item ?? 0
-        let target = min(max(0, current + delta), items.count - 1)
-        guard items.count > 0 else { return }
+        guard !items.isEmpty else { return }
+        let target: Int
+        if let current = collectionView.selectionIndexes().first?.item {
+            target = (current + delta).clamped(to: 0...(items.count - 1))
+        } else {
+            target = delta > 0 ? 0 : items.count - 1
+        }
         select(item: items[target])
     }
 
     func openSelected(fullScreen: Bool = false) {
-        if let item = selectedItems().first { onOpenItem?(item, fullScreen) }
+        guard !items.isEmpty else { return }
+        if let item = selectedItems().first {
+            onOpenItem?(item, fullScreen)
+        } else {
+            select(item: items[0])
+            onOpenItem?(items[0], fullScreen)
+        }
     }
 
     func setThumbnailSize(_ size: CGFloat) {
@@ -142,18 +189,15 @@ final class ThumbnailViewController: NSViewController, NSCollectionViewDataSourc
 
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
         let item = collectionView.makeItem(withIdentifier: NSUserInterfaceItemIdentifier("ThumbnailItem"), for: indexPath)
-        guard let cell = item as? ThumbnailItem else { return item }
-        let model = items[indexPath.item]
+        guard let cell = item as? ThumbnailItem, let model = items[safe: indexPath.item] else { return item }
+        cell.representedObject = model
         cell.textField?.stringValue = model.name
         cell.imageView?.image = nil
         let size = AppSettings.shared.thumbnailSize
-        ThumbnailCache.shared.thumbnail(for: model.url, size: size) { [weak cell, weak self] image in
-            guard let cell, let self else { return }
-            if cell.representedObject as? ImageItem == model {
-                cell.imageView?.image = image ?? NSImage(named: .applicationIcon)
-            }
+        ThumbnailCache.shared.thumbnail(for: model.url, size: size) { [weak cell] image in
+            guard let cell, cell.representedObject as? ImageItem == model else { return }
+            cell.imageView?.image = image ?? NSImage(named: .applicationIcon)
         }
-        cell.representedObject = model
         return cell
     }
 
@@ -161,8 +205,9 @@ final class ThumbnailViewController: NSViewController, NSCollectionViewDataSourc
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
         onSelectionChanged?(selectedItems())
-        if NSApp.currentEvent?.clickCount == 2, let path = indexPaths.first {
-            onOpenItem?(items[path.item], false)
+        if NSApp.currentEvent?.clickCount == 2, let path = indexPaths.first,
+           let item = items[safe: path.item] {
+            onOpenItem?(item, false)
         }
     }
 
@@ -175,6 +220,7 @@ final class ThumbnailViewController: NSViewController, NSCollectionViewDataSourc
     }
 
     func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> (any NSPasteboardWriting)? {
-        items[indexPath.item].url as NSURL
+        guard let item = items[safe: indexPath.item] else { return nil }
+        return item.url as NSURL
     }
 }

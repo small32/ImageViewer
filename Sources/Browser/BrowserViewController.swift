@@ -58,9 +58,13 @@ final class BrowserViewController: NSViewController {
             self?.updateStatus(items)
         }
         thumbVC.onOpenItem = { [weak self] item, full in
-            let all = self?.thumbVC.selectedItems() ?? [item]
-            if full { FullScreenWindowController.show(items: all, index: 0) }
-            else { ImageViewerWindowController.show(items: all, index: 0) }
+            guard let self else { return }
+            let selection = self.thumbVC.selectedItems()
+            let all = selection.isEmpty ? [item] : selection
+            // 从被双击的那张开始，而不是永远从第 0 张开始
+            let start = all.firstIndex(of: item) ?? 0
+            if full { FullScreenWindowController.show(items: all, index: start) }
+            else { ImageViewerWindowController.show(items: all, index: start) }
         }
         inspectorVC.onHistogram = { url in HistogramWindowController.show(url: url) }
 
@@ -69,20 +73,47 @@ final class BrowserViewController: NSViewController {
         navigate(to: initial)
     }
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(fileDidChange),
+                                               name: .init("SIVFileChanged"), object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsDidChange),
+                                               name: .init("SIVSettingsChanged"), object: nil)
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
     override func viewDidLayout() {
         super.viewDidLayout()
         guard !didSetInitialSplit, split.subviews.count >= 3, split.frame.width > 400 else { return }
         didSetInitialSplit = true
-        split.setPosition(220, ofDividerAtIndex: 0)
+        split.setPosition(AppSettings.shared.showFolderTree ? 220 : 0, ofDividerAtIndex: 0)
         let right = max(240, split.frame.width - 220 - 260)
-        split.setPosition(220 + right, ofDividerAtIndex: 1)
+        split.setPosition(AppSettings.shared.showInspector ? 220 + right : split.frame.width,
+                          ofDividerAtIndex: 1)
+    }
+
+    @objc private func fileDidChange() { thumbVC.refresh() }
+
+    @objc private func settingsDidChange() {
+        thumbVC.setThumbnailSize(AppSettings.shared.thumbnailSize)
+    }
+
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        if let folder = currentFolder { view.window?.title = folder.lastPathComponent }
     }
 
     private func updateStatus(_ selected: [ImageItem]) {
         if let first = selected.first {
-            statusLabel.stringValue = "\(first.name)  —  \(first.url.fileSize) 字节"
+            let size = ByteCountFormatter.string(fromByteCount: first.url.fileSize, countStyle: .file)
+            statusLabel.stringValue = selected.count > 1
+                ? "已选择 \(selected.count) 项  —  \(size)"
+                : "\(first.name)  —  \(size)"
         } else {
-            statusLabel.stringValue = "\(allItems().count) 个图像"
+            statusLabel.stringValue = "\(thumbVC.itemCount) 个图像"
         }
     }
 
@@ -100,21 +131,23 @@ final class BrowserViewController: NSViewController {
     }
 
     func openFolderPanel() {
+        guard let window = view.window else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.beginSheetModal(for: view.window!) { [weak self] response in
+        panel.beginSheetModal(for: window) { [weak self] response in
             if response == .OK, let url = panel.url { self?.navigate(to: url) }
         }
     }
 
     func openFiles() {
+        guard let window = view.window else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.image]
-        panel.beginSheetModal(for: view.window!) { [weak self] response in
+        panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let self else { return }
             let items = panel.urls.map(ImageItem.init)
             if let first = panel.urls.first { self.navigate(to: first.deletingLastPathComponent()) }
@@ -126,18 +159,33 @@ final class BrowserViewController: NSViewController {
 
     func copyOrMoveToFolder(move: Bool) {
         let items = currentSelectedItems()
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty, let window = view.window else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.beginSheetModal(for: view.window!) { response in
+        panel.beginSheetModal(for: window) { response in
             guard response == .OK, let target = panel.url else { return }
+            var skipped = 0
             for item in items {
+                // 目标就是原目录时直接跳过，避免“自己覆盖自己”
+                if item.url.deletingLastPathComponent().standardizedFileURL == target.standardizedFileURL {
+                    skipped += 1
+                    continue
+                }
                 let destination = target.appendingPathComponent(item.url.lastPathComponent)
                 do {
+                    if FileManager.default.fileExists(atPath: destination.path) {
+                        try FileManager.default.removeItem(at: destination)
+                    }
                     if move { try FileManager.default.moveItem(at: item.url, to: destination) }
                     else { try FileManager.default.copyItem(at: item.url, to: destination) }
                 } catch { NSAlert(error: error).runModal() }
+            }
+            if move { thumbVC.refresh() }
+            if skipped > 0 {
+                let alert = NSAlert()
+                alert.messageText = "\(skipped) 个文件已在目标文件夹中，未处理"
+                alert.runModal()
             }
         }
     }
@@ -189,15 +237,23 @@ final class BrowserViewController: NSViewController {
 
     func toggleFolderTree() {
         AppSettings.shared.showFolderTree.toggle()
-        folderVC.view.isHidden = !AppSettings.shared.showFolderTree
+        if AppSettings.shared.showFolderTree {
+            split.setPosition(220, ofDividerAtIndex: 0)
+        } else {
+            split.setPosition(0, ofDividerAtIndex: 0)
+        }
     }
     func toggleInspector() {
         AppSettings.shared.showInspector.toggle()
-        inspectorVC.view.isHidden = !AppSettings.shared.showInspector
+        if AppSettings.shared.showInspector {
+            split.setPosition(max(320, split.bounds.width - 280), ofDividerAtIndex: 1)
+        } else {
+            split.setPosition(split.bounds.width, ofDividerAtIndex: 1)
+        }
     }
     func setThumbnailSize(_ size: CGFloat) { thumbVC.setThumbnailSize(size) }
 
-    func applyFilter(_ text: String) { filterText = text; thumbVC.refresh() }
+    func applyFilter(_ text: String) { filterText = text; thumbVC.setFilter(text) }
 }
 
 extension BrowserViewController: BrowserToolbarDelegate {

@@ -11,6 +11,7 @@ final class ResizeWindowController: NSWindowController {
 
     static func show(items: [ImageItem]) {
         let controller = ResizeWindowController(items: items)
+        WindowRegistry.shared.retain(controller)
         controller.showWindow(nil)
     }
 
@@ -63,23 +64,52 @@ final class ResizeWindowController: NSWindowController {
         let size = NSSize(width: CGFloat(widthField.intValue), height: CGFloat(heightField.intValue))
         guard size.width > 0, size.height > 0 else { return }
         let mode = ResizeMode.allCases[modePopup.indexOfSelectedItem.clamped(to: 0...2)]
+        let items = self.items
+        guard !items.isEmpty else { return }
+
+        // 会直接覆盖原文件，先明确确认
+        let confirm = NSAlert()
+        confirm.messageText = "将重新采样并覆盖 \(items.count) 个原文件？"
+        confirm.informativeText = "此操作不可撤销，建议先备份原图。"
+        confirm.addButton(withTitle: "覆盖")
+        confirm.addButton(withTitle: "取消")
+        confirm.alertStyle = .warning
+        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+
+        var failed = 0
+        progress.maxValue = Double(max(1, items.count))
         progress.doubleValue = 0
+        status.stringValue = "0 / \(items.count)"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            for (i, item) in self.items.enumerated() {
-                guard let image = ImageLoader.fullImage(for: item.url) else { continue }
-                let output = ImageProcessing.resized(image, to: size, mode: mode)
-                let format: ExportFormat = ["png", "tiff", "tif"].contains(item.url.pathExtension.lowercased()) ? .png : .jpeg
-                let temp = item.url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).tmp")
-                if (try? ImageProcessing.write(output, to: temp, format: format)) != nil {
-                    try? FileManager.default.replaceItemAt(item.url, withItemAt: temp, resultingItemURL: nil)
+            for (i, item) in items.enumerated() {
+                autoreleasepool {
+                    guard let image = ImageLoader.fullImage(for: item.url),
+                          let type = ImageProcessing.writableTypeIdentifier(for: item.url) else {
+                        failed += 1
+                        return
+                    }
+                    let output = ImageProcessing.resized(image, to: size, mode: mode)
+                    let temp = item.url.deletingLastPathComponent()
+                        .appendingPathComponent(".\(UUID().uuidString).\(item.url.pathExtension)")
+                    do {
+                        try ImageProcessing.write(output, to: temp, typeIdentifier: type)
+                        _ = try FileManager.default.replaceItemAt(item.url, withItemAt: temp, resultingItemURL: nil)
+                        ThumbnailCache.shared.invalidate(url: item.url)
+                    } catch {
+                        try? FileManager.default.removeItem(at: temp)
+                        failed += 1
+                    }
                 }
                 DispatchQueue.main.async {
                     self.progress.doubleValue = Double(i + 1)
-                    self.status.stringValue = "\(i + 1) / \(self.items.count)"
+                    self.status.stringValue = "\(i + 1) / \(items.count)"
                 }
             }
-            DispatchQueue.main.async { self.status.stringValue = "完成" }
+            DispatchQueue.main.async {
+                self.status.stringValue = failed == 0 ? "完成" : "完成，\(failed) 张失败"
+                NotificationCenter.default.post(name: .init("SIVFileChanged"), object: nil)
+            }
         }
     }
 }

@@ -16,6 +16,7 @@ final class BatchConvertWindowController: NSWindowController, NSTableViewDataSou
 
     static func show(initialFiles: [URL]) {
         let controller = BatchConvertWindowController(files: initialFiles)
+        WindowRegistry.shared.retain(controller)
         controller.showWindow(nil)
     }
 
@@ -115,16 +116,23 @@ final class BatchConvertWindowController: NSWindowController, NSTableViewDataSou
             return c
         }()
         cell.textField?.stringValue = files[row].lastPathComponent
-        cell.imageView?.image = ImageLoader.thumbnailSync(for: files[row], maxPixel: 48)
+        cell.imageView?.image = nil
+        let url = files[row]
+        ThumbnailCache.shared.thumbnail(for: url, size: 32) { [weak cell] image in
+            guard let cell, (cell.representedObject as? URL) == url else { return }
+            cell.imageView?.image = image
+        }
+        cell.representedObject = url
         return cell
     }
 
     @objc private func addFiles() {
+        guard let window else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.image]
-        panel.beginSheetModal(for: window!) { [weak self] response in
+        panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let self else { return }
             self.files.append(contentsOf: panel.urls.filter { ImageFormatInfo.isSupported($0) })
             self.progress.maxValue = Double(max(1, self.files.count))
@@ -135,16 +143,18 @@ final class BatchConvertWindowController: NSWindowController, NSTableViewDataSou
     @objc private func removeSelected() {
         let rows = tableView.selectedRowIndexes.sorted(by: >)
         rows.forEach { files.remove(at: $0) }
+        progress.maxValue = Double(max(1, files.count))
         tableView.reloadData()
     }
 
     private var outputFolder: URL?
 
     @objc private func chooseOutput() {
+        guard let window else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.beginSheetModal(for: window!) { [weak self] response in
+        panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.outputFolder = url
             self?.outputFolderLabel.stringValue = url.path
@@ -159,32 +169,60 @@ final class BatchConvertWindowController: NSWindowController, NSTableViewDataSou
         let doResize = resizeCheck.state == .on
         let size = NSSize(width: CGFloat(widthField.intValue), height: CGFloat(heightField.intValue))
         let targetFolder = outputFolder
+        let sources = files
+        progress.maxValue = Double(max(1, sources.count))
         progress.doubleValue = 0
+        status.stringValue = "0 / \(sources.count)"
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            for (i, file) in self.files.enumerated() {
+            var failed = 0
+            for (i, file) in sources.enumerated() {
                 autoreleasepool {
-                    guard var image = ImageLoader.fullImage(for: file) else { return }
+                    guard var image = ImageLoader.fullImage(for: file) else {
+                        failed += 1
+                        return
+                    }
                     if doResize, size.width > 0, size.height > 0 {
                         image = ImageProcessing.resized(image, to: size, mode: .fit)
                     }
-                    let name: String
-                    if template.isEmpty { name = file.displayName + "." + format.pathExtension }
-                    else if template.contains("#") {
-                        let number = String(format: "%0\(template.filter { $0 == "#" }.count)d", i + 1)
-                        name = template.replacingOccurrences(of: String(template.filter { $0 == "#" }), with: number)
-                            + "." + format.pathExtension
-                    } else { name = template + String(format: "_%03d", i + 1) + "." + format.pathExtension }
+
+                    let baseName: String
+                    if template.isEmpty {
+                        baseName = file.displayName
+                    } else if template.contains("#") {
+                        var result = template
+                        if let range = result.range(of: "#+", options: .regularExpression) {
+                            let digits = result[range].count
+                            let number = String(format: "%0\(digits)d", i + 1)
+                            result.replaceSubrange(range, with: number)
+                        }
+                        baseName = result
+                    } else {
+                        baseName = template + String(format: "_%03d", i + 1)
+                    }
+                    let name = baseName + "." + format.pathExtension
 
                     let folder = targetFolder ?? file.deletingLastPathComponent()
-                    let destination = folder.appendingPathComponent(name)
-                    try? ImageProcessing.write(image, to: destination, format: format, quality: quality)
+                    var destination = folder.appendingPathComponent(name)
+                    // 输出到原目录且同名时自动改名，绝不静默覆盖原图
+                    if destination.standardizedFileURL == file.standardizedFileURL {
+                        destination = folder.appendingPathComponent("\(baseName)_converted.\(format.pathExtension)")
+                    }
+                    do {
+                        try ImageProcessing.write(image, to: destination, format: format, quality: quality)
+                    } catch {
+                        failed += 1
+                    }
                 }
                 DispatchQueue.main.async {
                     self.progress.doubleValue = Double(i + 1)
-                    self.status.stringValue = "\(i + 1) / \(self.files.count)"
+                    self.status.stringValue = "\(i + 1) / \(sources.count)"
                 }
+            }
+            DispatchQueue.main.async {
+                self.status.stringValue = failed == 0 ? "完成" : "完成，\(failed) 张失败"
+                NotificationCenter.default.post(name: .init("SIVFileChanged"), object: nil)
             }
         }
     }

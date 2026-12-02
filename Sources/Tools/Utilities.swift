@@ -9,9 +9,39 @@ func symbolImage(_ name: String) -> NSImage {
     NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage(named: .applicationIcon)!
 }
 
+/// 持有临时窗口的控制器。NSWindowController 不会被窗口强引用，
+/// 局部变量释放后窗口会立即消失，因此统一登记、关闭时移除。
+final class WindowRegistry {
+    static let shared = WindowRegistry()
+    private var controllers: [NSWindowController] = []
+    private var tokens: [ObjectIdentifier: NSObjectProtocol] = [:]
+
+    func retain(_ controller: NSWindowController) {
+        controllers.append(controller)
+        guard let window = controller.window else { return }
+        let token = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: .main
+        ) { [weak self, weak controller] _ in
+            guard let self, let controller else { return }
+            self.controllers.removeAll { $0 === controller }
+            if let token = self.tokens.removeValue(forKey: ObjectIdentifier(controller)) {
+                NotificationCenter.default.removeObserver(token)
+            }
+        }
+        tokens[ObjectIdentifier(controller)] = token
+    }
+}
+
 extension Comparable {
     func clamped(to range: ClosedRange<Self>) -> Self {
         min(max(self, range.lowerBound), range.upperBound)
+    }
+}
+
+extension Collection {
+    /// 越界安全取值，避免 indexPath 与数据源短暂不同步时崩溃
+    subscript(safe index: Index) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }
 

@@ -8,6 +8,7 @@ struct DrawShape {
     var tool: DrawTool
     var rect: NSRect
     var text: String = ""
+    var color: NSColor = .systemRed
 }
 
 final class DrawBoardView: NSView {
@@ -46,16 +47,22 @@ final class DrawBoardView: NSView {
             path.move(to: NSPoint(x: r.minX, y: r.minY))
             path.line(to: NSPoint(x: r.maxX, y: r.maxY))
             path.lineWidth = 3
-            color.setStroke(); path.stroke()
+            shape.color.setStroke(); path.stroke()
         case .rectangle:
-            color.setStroke(); NSBezierPath(rect: r).stroke()
+            shape.color.setStroke()
+            let rectPath = NSBezierPath(rect: r)
+            rectPath.lineWidth = 3
+            rectPath.stroke()
         case .ellipse:
-            color.setStroke(); NSBezierPath(ellipseIn: r).stroke()
+            shape.color.setStroke()
+            let ellipsePath = NSBezierPath(ellipseIn: r)
+            ellipsePath.lineWidth = 3
+            ellipsePath.stroke()
         case .highlight:
             NSColor.systemYellow.withAlphaComponent(0.4).setFill()
             NSBezierPath(rect: r).fill()
         case .text:
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 18), .foregroundColor: color]
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 18), .foregroundColor: shape.color]
             NSString(string: shape.text).draw(at: NSPoint(x: r.minX, y: r.minY), withAttributes: attrs)
         }
     }
@@ -78,7 +85,7 @@ final class DrawBoardView: NSView {
             alert.addButton(withTitle: "取消")
             if alert.runModal() == .alertFirstButtonReturn {
                 shapes.append(DrawShape(tool: .text, rect: NSRect(origin: point, size: NSSize(width: 80, height: 24)),
-                                        text: field.stringValue))
+                                        text: field.stringValue, color: color))
             }
             start = nil
         }
@@ -90,7 +97,7 @@ final class DrawBoardView: NSView {
         current = DrawShape(tool: tool,
                             rect: NSRect(x: min(start.x, point.x), y: min(start.y, point.y),
                                          width: abs(point.x - start.x), height: abs(point.y - start.y)),
-                            text: "")
+                            text: "", color: color)
         needsDisplay = true
     }
 
@@ -108,6 +115,7 @@ final class DrawBoardWindowController: NSWindowController {
 
     static func show(image: NSImage?, completion: @escaping (NSImage) -> Void) {
         let controller = DrawBoardWindowController(image: image, completion: completion)
+        WindowRegistry.shared.retain(controller)
         controller.showWindow(nil)
     }
 
@@ -153,27 +161,37 @@ final class DrawBoardWindowController: NSWindowController {
 
     @objc private func apply() {
         guard let image = board.image else { return }
-        let output = NSImage(size: image.size)
+        // 输出按像素尺寸渲染，避免 Retina / 高 dpi 图在标注后掉分辨率
+        let pixels = image.cgImageValue.map { NSSize(width: CGFloat($0.width), height: CGFloat($0.height)) } ?? image.size
+        let output = NSImage(size: pixels)
         output.lockFocus()
-        image.draw(in: NSRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1)
-        let scale = image.size.width / board.imageRect.width
+        image.draw(in: NSRect(origin: .zero, size: pixels), from: .zero, operation: .sourceOver, fraction: 1)
+        // shape.rect 是图片坐标（原点左下），按 像素/视图 比例缩放
+        let scale = board.imageRect.width > 0 ? pixels.width / board.imageRect.width : 1
         for shape in board.shapes {
-            let r = NSRect(x: (shape.rect.minX - board.imageRect.minX) * scale,
-                           y: image.size.height - (shape.rect.minY - board.imageRect.minY + shape.rect.height) * scale,
+            let r = NSRect(x: shape.rect.minX * scale, y: shape.rect.minY * scale,
                            width: shape.rect.width * scale, height: shape.rect.height * scale)
             switch shape.tool {
             case .line:
                 let path = NSBezierPath()
                 path.move(to: NSPoint(x: r.minX, y: r.minY)); path.line(to: NSPoint(x: r.maxX, y: r.maxY))
-                path.lineWidth = 3; board.color.setStroke(); path.stroke()
-            case .rectangle: board.color.setStroke(); NSBezierPath(rect: r).stroke()
-            case .ellipse: board.color.setStroke(); NSBezierPath(ellipseIn: r).stroke()
+                path.lineWidth = max(1, 3 * scale); shape.color.setStroke(); path.stroke()
+            case .rectangle:
+                shape.color.setStroke()
+                let path = NSBezierPath(rect: r)
+                path.lineWidth = max(1, 2 * scale)
+                path.stroke()
+            case .ellipse:
+                shape.color.setStroke()
+                let path = NSBezierPath(ellipseIn: r)
+                path.lineWidth = max(1, 2 * scale)
+                path.stroke()
             case .highlight:
                 NSColor.systemYellow.withAlphaComponent(0.4).setFill(); NSBezierPath(rect: r).fill()
             case .text:
                 NSString(string: shape.text).draw(at: NSPoint(x: r.minX, y: r.minY),
-                                                  withAttributes: [.font: NSFont.boldSystemFont(ofSize: 18),
-                                                                   .foregroundColor: board.color])
+                                                  withAttributes: [.font: NSFont.boldSystemFont(ofSize: 18 * scale),
+                                                                   .foregroundColor: shape.color])
             }
         }
         output.unlockFocus()

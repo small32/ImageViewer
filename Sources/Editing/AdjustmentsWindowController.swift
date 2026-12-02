@@ -12,6 +12,7 @@ final class AdjustmentsWindowController: NSWindowController {
 
     static func show(image: NSImage?, completion: @escaping (NSImage) -> Void) {
         let controller = AdjustmentsWindowController(image: image, completion: completion)
+        WindowRegistry.shared.retain(controller)
         controller.showWindow(nil)
     }
 
@@ -31,7 +32,7 @@ final class AdjustmentsWindowController: NSWindowController {
 
     private func buildUI() {
         guard let root = window?.contentView else { return }
-        preview.frame = NSRect(x: 20, y: 150, width: 740, height: 440)
+        preview.frame = NSRect(x: 20, y: 170, width: 740, height: 420)
         preview.imageScaling = .scaleProportionallyUpOrDown
         preview.wantsLayer = true
         preview.layer?.backgroundColor = NSColor.black.cgColor
@@ -41,14 +42,14 @@ final class AdjustmentsWindowController: NSWindowController {
         let sliders = [brightness, contrast, saturation]
         for (i, slider) in sliders.enumerated() {
             let label = NSTextField(labelWithString: labels[i])
-            label.frame = NSRect(x: 20, y: 110 - i * 30, width: 60, height: 20)
-            slider.frame = NSRect(x: 90, y: 106 - i * 30, width: 400, height: 22)
+            label.frame = NSRect(x: 20, y: 138 - i * 28, width: 60, height: 20)
+            slider.frame = NSRect(x: 90, y: 134 - i * 28, width: 400, height: 22)
             slider.target = self
             root.addSubview(label)
             root.addSubview(slider)
         }
 
-        effect.frame = NSRect(x: 510, y: 46, width: 150, height: 24)
+        effect.frame = NSRect(x: 510, y: 54, width: 150, height: 24)
         effect.addItems(withTitles: ColorEffect.allCases.map(\.rawValue))
         effect.target = self
         effect.action = #selector(changed)

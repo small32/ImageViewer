@@ -44,70 +44,92 @@ enum ExportFormat: String, CaseIterable {
 enum ImageProcessing {
     static let ciContext = CIContext(options: nil)
 
+    /// 建立一块 RGBA8 位图上下文，尺寸一律按“像素”计算，避免 NSImage 的 point/dpi 换算造成降采样
+    private static func bitmapContext(width: Int, height: Int) -> CGContext? {
+        guard width > 0, height > 0 else { return nil }
+        let ctx = CGContext(data: nil, width: width, height: height,
+                            bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        ctx?.interpolationQuality = .high
+        return ctx
+    }
+
     static func rotated(_ image: NSImage, degrees: Int) -> NSImage {
+        guard let cg = image.cgImageValue else { return image }
         let angle = ((degrees % 360) + 360) % 360
-        let original = image.size
-        let swap = angle == 90 || angle == 270
-        let size = NSSize(width: swap ? original.height : original.width,
-                          height: swap ? original.width : original.height)
-        let output = NSImage(size: size)
-        output.lockFocus()
-        if let ctx = NSGraphicsContext.current?.cgContext {
-            ctx.translateBy(x: size.width / 2, y: size.height / 2)
-            ctx.rotate(by: CGFloat(angle) * .pi / 180)
-            ctx.translateBy(x: -original.width / 2, y: -original.height / 2)
-        }
-        image.draw(in: NSRect(origin: .zero, size: original),
-                   from: .zero, operation: .sourceOver, fraction: 1)
-        output.unlockFocus()
-        return output
+        guard angle != 0 else { return image }
+        let swap = angle % 180 != 0
+        let outW = swap ? cg.height : cg.width
+        let outH = swap ? cg.width : cg.height
+        guard let ctx = bitmapContext(width: outW, height: outH) else { return image }
+        // CG 坐标 y 轴向上、正角度为逆时针；这里统一成“正数 = 顺时针”
+        ctx.translateBy(x: CGFloat(outW) / 2, y: CGFloat(outH) / 2)
+        ctx.rotate(by: -CGFloat(angle) * .pi / 180)
+        ctx.draw(cg, in: CGRect(x: -CGFloat(cg.width) / 2, y: -CGFloat(cg.height) / 2,
+                                width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        guard let out = ctx.makeImage() else { return image }
+        return NSImage(cgImage: out)
     }
 
     static func flipped(_ image: NSImage, horizontal: Bool) -> NSImage {
-        let size = image.size
-        let output = NSImage(size: size)
-        output.lockFocus()
-        if let ctx = NSGraphicsContext.current?.cgContext {
-            ctx.translateBy(x: horizontal ? size.width : 0, y: horizontal ? 0 : size.height)
-            ctx.scaleBy(x: horizontal ? -1 : 1, y: horizontal ? 1 : -1)
-        }
-        image.draw(in: NSRect(origin: .zero, size: size),
-                   from: .zero, operation: .sourceOver, fraction: 1)
-        output.unlockFocus()
-        return output
+        guard let cg = image.cgImageValue,
+              let ctx = bitmapContext(width: cg.width, height: cg.height) else { return image }
+        ctx.translateBy(x: horizontal ? CGFloat(cg.width) : 0, y: horizontal ? 0 : CGFloat(cg.height))
+        ctx.scaleBy(x: horizontal ? -1 : 1, y: horizontal ? 1 : -1)
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard let out = ctx.makeImage() else { return image }
+        return NSImage(cgImage: out)
     }
 
     static func resized(_ image: NSImage, to target: NSSize, mode: ResizeMode) -> NSImage {
-        let src = image.size
-        var drawSize = target
+        guard let cg = image.cgImageValue else { return image }
+        let outW = Int(target.width.rounded()), outH = Int(target.height.rounded())
+        guard outW > 0, outH > 0, let ctx = bitmapContext(width: outW, height: outH) else { return image }
+        // 无 alpha 的源图铺白底，避免 JPEG 输出出现黑边；带透明通道的保持透明
+        let hasAlpha = cg.alphaInfo == .premultipliedLast || cg.alphaInfo == .premultipliedFirst
+            || cg.alphaInfo == .last || cg.alphaInfo == .first
+        if !hasAlpha {
+            ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 0, width: outW, height: outH))
+        }
+
+        let srcW = CGFloat(cg.width), srcH = CGFloat(cg.height)
+        var drawW = CGFloat(outW), drawH = CGFloat(outH)
         switch mode {
         case .fit:
-            let s = min(target.width / src.width, target.height / src.height)
-            drawSize = NSSize(width: src.width * s, height: src.height * s)
+            let s = min(CGFloat(outW) / srcW, CGFloat(outH) / srcH)
+            drawW = srcW * s; drawH = srcH * s
         case .fill:
-            let s = max(target.width / src.width, target.height / src.height)
-            drawSize = NSSize(width: src.width * s, height: src.height * s)
+            let s = max(CGFloat(outW) / srcW, CGFloat(outH) / srcH)
+            drawW = srcW * s; drawH = srcH * s
         case .exact:
-            drawSize = target
+            break
         }
-        let output = NSImage(size: target)
-        output.lockFocus()
-        let origin = NSPoint(x: (target.width - drawSize.width) / 2,
-                             y: (target.height - drawSize.height) / 2)
-        image.draw(in: NSRect(origin: origin, size: drawSize),
-                   from: .zero, operation: .sourceOver, fraction: 1)
-        output.unlockFocus()
-        return output
+        ctx.draw(cg, in: CGRect(x: (CGFloat(outW) - drawW) / 2, y: (CGFloat(outH) - drawH) / 2,
+                                width: drawW, height: drawH))
+        guard let out = ctx.makeImage() else { return image }
+        return NSImage(cgImage: out)
     }
 
+    /// rect 使用“图片坐标”（原点左下，与视图一致），内部换算成像素后裁切
     static func cropped(_ image: NSImage, to rect: NSRect) -> NSImage {
-        let output = NSImage(size: rect.size)
-        output.lockFocus()
-        image.draw(in: NSRect(x: -rect.origin.x, y: -rect.origin.y,
-                              width: image.size.width, height: image.size.height),
-                   from: .zero, operation: .sourceOver, fraction: 1)
-        output.unlockFocus()
-        return output
+        guard let cg = image.cgImageValue else { return image }
+        let scaleX = CGFloat(cg.width) / max(1, image.size.width)
+        let scaleY = CGFloat(cg.height) / max(1, image.size.height)
+        let pixelRect = CGRect(x: rect.minX * scaleX, y: rect.minY * scaleY,
+                               width: rect.width * scaleX, height: rect.height * scaleY)
+            .intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard pixelRect.width >= 1, pixelRect.height >= 1 else { return image }
+        // CGImage 裁切原点在左上，需要翻转 y；integral 之后要再夹紧，否则可能越界导致裁切失败
+        var cropRect = CGRect(x: pixelRect.minX,
+                              y: CGFloat(cg.height) - pixelRect.maxY,
+                              width: pixelRect.width,
+                              height: pixelRect.height).integral
+        cropRect = cropRect.intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard cropRect.width >= 1, cropRect.height >= 1,
+              let out = cg.cropping(to: cropRect) else { return image }
+        return NSImage(cgImage: out)
     }
 
     static func adjusted(_ image: NSImage,
@@ -149,36 +171,60 @@ enum ImageProcessing {
 
     static func write(_ image: NSImage, to url: URL, format: ExportFormat,
                       quality: Double = AppSettings.shared.jpegQuality) throws {
+        try write(image, to: url, typeIdentifier: format.utType.identifier as CFString, quality: quality)
+    }
+
+    static func write(_ image: NSImage, to url: URL, typeIdentifier: CFString,
+                      quality: Double = AppSettings.shared.jpegQuality) throws {
         guard let cg = image.cgImageValue else { throw NSError(domain: "ImageProcessing", code: 1) }
-        guard let destination = CGImageDestinationCreateWithURL(url as CFURL,
-                                                                 format.utType.identifier as CFString, 1, nil)
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, typeIdentifier, 1, nil)
         else { throw NSError(domain: "ImageProcessing", code: 2) }
         var properties: [CFString: Any] = [:]
-        if format == .jpeg { properties[kCGImageDestinationLossyCompressionQuality] = quality }
+        if (typeIdentifier as String) == UTType.jpeg.identifier {
+            properties[kCGImageDestinationLossyCompressionQuality] = quality
+        }
         CGImageDestinationAddImage(destination, cg, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw NSError(domain: "ImageProcessing", code: 3) }
     }
 
+    /// 原文件扩展名对应的、系统确实可写的类型；不可写时返回 nil，避免把 JPEG 字节写进 .gif/.webp
+    static func writableTypeIdentifier(for url: URL) -> CFString? {
+        guard let type = UTType(filenameExtension: url.pathExtension.lowercased()) else { return nil }
+        let supported = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
+        guard supported.contains(type.identifier) else { return nil }
+        return type.identifier as CFString
+    }
+
     static func histogramData(for image: NSImage) -> (r: [Int], g: [Int], b: [Int]) {
         let buckets = 64
-        var result = (Array(repeating: 0, count: buckets), Array(repeating: 0, count: buckets), Array(repeating: 0, count: buckets))
-        guard let cg = image.cgImageValue else { return result }
-        let ci = CIImage(cgImage: cg)
-        let filter = CIFilter(name: "CIAreaHistogram")!
-        filter.setValue(ci, forKey: kCIInputImageKey)
-        filter.setValue(CIVector(cgRect: ci.extent), forKey: "inputExtent")
-        filter.setValue(buckets, forKey: "inputCount")
-        filter.setValue(1.0, forKey: "inputScale")
-        guard let output = filter.outputImage,
-              let pixel = ciContext.createCGImage(output, from: output.extent),
-              let data = pixel.dataProvider?.data,
-              let ptr = CFDataGetBytePtr(data) else { return result }
-        for i in 0..<buckets {
-            let offset = i * 16
-            result.0[i] = Int(ptr[offset + 4])
-            result.1[i] = Int(ptr[offset + 5])
-            result.2[i] = Int(ptr[offset + 6])
+        var r = [Int](repeating: 0, count: buckets)
+        var g = [Int](repeating: 0, count: buckets)
+        var b = [Int](repeating: 0, count: buckets)
+        guard let cg = image.cgImageValue else { return (r, g, b) }
+
+        // 缩到 512 长边再统计，既够精确也不会因为千万像素卡住主线程
+        let scale = min(1, 512 / CGFloat(max(cg.width, cg.height)))
+        let w = max(1, Int(CGFloat(cg.width) * scale))
+        let h = max(1, Int(CGFloat(cg.height) * scale))
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+
+        pixels.withUnsafeMutableBytes { buffer in
+            guard let base = buffer.baseAddress,
+                  let ctx = CGContext(data: base, width: w, height: h,
+                                      bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return }
+            ctx.interpolationQuality = .low
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        return result
+
+        let step = 256 / buckets
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            r[Int(pixels[i]) / step] += 1
+            g[Int(pixels[i + 1]) / step] += 1
+            b[Int(pixels[i + 2]) / step] += 1
+        }
+        return (r, g, b)
     }
 }

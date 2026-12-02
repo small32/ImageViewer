@@ -21,8 +21,20 @@ final class FolderNode: NSObject {
         case .favorites, .recent:
             return !(children?.isEmpty ?? true)
         default:
-            return true
+            return hasSubfolders
         }
+    }
+
+    private var hasSubfoldersCache: Bool?
+
+    /// 只对可见行做一次判断，避免每个目录都挂一个空展开三角
+    var hasSubfolders: Bool {
+        if let hasSubfoldersCache { return hasSubfoldersCache }
+        let result: Bool
+        if let children { result = !children.isEmpty }
+        else { result = !FileManager.default.subfolders(of: url).isEmpty }
+        hasSubfoldersCache = result
+        return result
     }
 
     func loadChildren() -> [FolderNode] {

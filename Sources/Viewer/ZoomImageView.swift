@@ -14,6 +14,8 @@ enum ZoomMode {
 
 final class ZoomImageView: NSView {
     weak var delegate: (any ZoomImageViewDelegate)?
+    /// 缩放变化的外部回调（多图比较时用于同步），与 delegate 互不影响
+    var onScaleChanged: ((CGFloat) -> Void)?
     var image: NSImage? { didSet { reset(); needsDisplay = true } }
     var caption: String?
     var showsCaption = false
@@ -29,7 +31,22 @@ final class ZoomImageView: NSView {
     private var selectionStart: NSPoint = .zero
 
     override var acceptsFirstResponder: Bool { true }
-    override func becomeFirstResponder() -> Bool { true }
+    override func becomeFirstResponder() -> Bool {
+        needsDisplay = true
+        return super.becomeFirstResponder()
+    }
+
+    private var trackingAreaRef: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingAreaRef { removeTrackingArea(trackingAreaRef) }
+        let area = NSTrackingArea(rect: bounds,
+                                  options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -65,6 +82,7 @@ final class ZoomImageView: NSView {
         offset = .zero
         selectionRect = nil
         delegate?.zoomView?(self, scaleDidChange: scale)
+        onScaleChanged?(scale)
     }
 
     func setMode(_ newMode: ZoomMode) {
@@ -72,6 +90,7 @@ final class ZoomImageView: NSView {
         if newMode != .custom { offset = .zero }
         needsDisplay = true
         delegate?.zoomView?(self, scaleDidChange: scale)
+        onScaleChanged?(scale)
     }
 
     func zoomTo(_ value: CGFloat) {
@@ -79,6 +98,7 @@ final class ZoomImageView: NSView {
         mode = .custom
         needsDisplay = true
         delegate?.zoomView?(self, scaleDidChange: scale)
+        onScaleChanged?(scale)
     }
 
     func zoomIn() { zoomTo(scale * 1.25) }
@@ -187,10 +207,18 @@ final class ZoomImageView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let rect = selectionRect, rect.width > 8, rect.height > 8 {
+        if let rect = selectionRect, rect.width > 8, rect.height > 8, let image {
             let factor = min(bounds.width / rect.width, bounds.height / rect.height)
-            zoomTo(scale * factor)
-            offset = NSPoint(x: bounds.midX - rect.midX, y: bounds.midY - rect.midY)
+            let newScale = (scale * factor).clamped(to: 0.05...32)
+            let pointInImage = NSPoint(x: (rect.midX - imageRect.minX) / scale,
+                                       y: (rect.midY - imageRect.minY) / scale)
+            customScale = newScale
+            mode = .custom
+            let newSize = NSSize(width: image.size.width * newScale, height: image.size.height * newScale)
+            offset = NSPoint(x: bounds.midX - (bounds.width - newSize.width) / 2 - pointInImage.x * newScale,
+                             y: bounds.midY - (bounds.height - newSize.height) / 2 - pointInImage.y * newScale)
+            delegate?.zoomView?(self, scaleDidChange: scale)
+        onScaleChanged?(scale)
         }
         selectionRect = nil
         magnifierPoint = nil
@@ -209,7 +237,16 @@ final class ZoomImageView: NSView {
     override func scrollWheel(with event: NSEvent) {
         if event.modifierFlags.contains(.control) {
             if event.scrollingDeltaY > 0 { zoomIn() } else { zoomOut() }
-        } else if abs(event.scrollingDeltaY) > 0 {
+            return
+        }
+        // 放大到超出窗口后，滚轮改为平移，符合看图习惯
+        if imageRect.width > bounds.width || imageRect.height > bounds.height {
+            offset = NSPoint(x: offset.x - event.scrollingDeltaX,
+                             y: offset.y - event.scrollingDeltaY)
+            needsDisplay = true
+            return
+        }
+        if abs(event.scrollingDeltaY) > 0 {
             delegate?.zoomView?(self, didNavigate: event.scrollingDeltaY > 0 ? -1 : 1)
         }
     }
@@ -218,15 +255,19 @@ final class ZoomImageView: NSView {
         let characters = event.characters ?? ""
         switch characters {
         case " ": delegate?.zoomView?(self, didNavigate: 1)
-        case "\u{7F}", "\u{1E}": delegate?.zoomView?(self, didNavigate: -1)
-        case "\u{1F}": delegate?.zoomView?(self, didNavigate: 1)
+        case "\u{7F}", "\u{F702}", "\u{F72C}": delegate?.zoomView?(self, didNavigate: -1)
+        case "\u{F703}", "\u{F72D}": delegate?.zoomView?(self, didNavigate: 1)
         case "a", "A": setMode(.actual)
         case "b", "B", "*": setMode(.fit)
         case "+", "=": zoomIn()
         case "-": zoomOut()
-        case "1"..."9": setPreset(Int(characters)!)
         case "\u{1B}": delegate?.zoomViewDidRequestClose?(self)
-        default: super.keyDown(with: event)
+        default:
+            if let number = Int(characters), (1...9).contains(number) {
+                setPreset(number)
+            } else {
+                super.keyDown(with: event)
+            }
         }
     }
 }

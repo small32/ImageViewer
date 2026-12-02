@@ -8,9 +8,11 @@ import AppKit
 
     func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, let window = NSApp.keyWindow else { return event }
-            if window.windowController is ImageViewerWindowController { return event }
-            if window is FullScreenWindow { return event }
+            // 只在主浏览窗口为前台时接管单键快捷键，避免抢走其它面板/输入框的按键
+            guard let self, let browser = self.browser,
+                  let window = browser.view.window, window == NSApp.keyWindow
+            else { return event }
+            if self.isEditingText(in: window) { return event }
 
             let chars = event.charactersIgnoringModifiers ?? ""
             let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -18,9 +20,9 @@ import AppKit
 
             switch chars {
             case " ": self.browser?.showViewer()
-            case "\u{7F}": self.browser?.browserBack()
-            case ARROW_RIGHT: self.browser?.browserNext()
-            case ARROW_LEFT: self.browser?.browserPrevious()
+            case "\u{7F}": self.browser?.deleteSelected()
+            case ARROW_RIGHT, "\u{F72D}": self.browser?.browserNext()
+            case ARROW_LEFT, "\u{F72C}": self.browser?.browserPrevious()
             case "c": self.browser?.copyOrMoveToFolder(move: false)
             case "m": self.browser?.copyOrMoveToFolder(move: true)
             case "p": self.browser?.showCompare()
@@ -32,6 +34,38 @@ import AppKit
             }
             return nil
         }
+    }
+
+    private func isEditingText(in window: NSWindow) -> Bool {
+        guard let responder = window.firstResponder else { return false }
+        if responder is NSTextView { return true }
+        if let field = responder as? NSTextField { return field.isEditable }
+        return false
+    }
+
+    /// 正在编辑文本时优先走文本动作，否则走图像动作
+    private var activeTextView: NSTextView? {
+        NSApp.keyWindow?.firstResponder as? NSTextView
+    }
+
+    @objc func copyAction() {
+        if let text = activeTextView, text.selectedRange().length > 0 {
+            text.copy(nil)
+            return
+        }
+        browser?.copyOrMoveToFolder(move: false)
+    }
+
+    @objc func pasteAction() {
+        activeTextView?.paste(nil)
+    }
+
+    @objc func selectAllAction() {
+        if let text = activeTextView {
+            text.selectAll(nil)
+            return
+        }
+        browser?.selectAllItems()
     }
 
     @objc func openFile() { browser?.openFiles() }
@@ -57,10 +91,11 @@ import AppKit
     @objc func resizeSelected() { browser?.resizeSelected() }
     @objc func showHistogram() { browser?.showHistogramForSelection() }
     @objc func setWallpaper() { browser?.setWallpaperForSelection() }
-    private let undoManager = UndoManager()
-    @objc func undo() { undoManager.undo() }
-    @objc func redo() { undoManager.redo() }
+    @objc func showSettings() { SettingsWindowController.show() }
+    @objc func showHelp() { MainMenu.showHelp() }
+    @objc func undo() { NSApp.sendAction(Selector(("undo:")), to: nil, from: nil) }
+    @objc func redo() { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
 }
 
-private let ARROW_RIGHT = "\u{1F}"
-private let ARROW_LEFT = "\u{1E}"
+private let ARROW_RIGHT = "\u{F703}"
+private let ARROW_LEFT = "\u{F702}"

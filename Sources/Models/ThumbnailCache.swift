@@ -45,9 +45,8 @@ final class ThumbnailCache {
     }
 
     func invalidate(url: URL) {
-        for size in [CGFloat(48), 80, 120, 160, 200, 320] {
-            memory.removeObject(forKey: key(url, size) as NSString)
-        }
+        // 尺寸组合很多，直接清空内存缓存，避免遗漏任意自定义尺寸
+        memory.removeAllObjects()
     }
 
     private func key(_ url: URL, _ size: CGFloat) -> String {

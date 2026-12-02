@@ -30,6 +30,7 @@ final class HistogramWindowController: NSWindowController {
 
     static func show(url: URL) {
         let controller = HistogramWindowController(url: url)
+        WindowRegistry.shared.retain(controller)
         controller.showWindow(nil)
     }
 
@@ -43,8 +44,11 @@ final class HistogramWindowController: NSWindowController {
         histogram.frame = NSRect(x: 16, y: 40, width: 588, height: 300)
         histogram.autoresizingMask = [.width, .height]
         window.contentView?.addSubview(histogram)
-        if let image = ImageLoader.fullImage(for: url) {
-            histogram.data = ImageProcessing.histogramData(for: image)
+        // 大图解码 + 统计放到后台，窗口先出来
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self, let image = ImageLoader.fullImage(for: self.url) else { return }
+            let data = ImageProcessing.histogramData(for: image)
+            DispatchQueue.main.async { self.histogram.data = data }
         }
     }
 

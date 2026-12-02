@@ -66,6 +66,7 @@ final class CropWindowController: NSWindowController {
 
     static func show(item: ImageItem, completion: ((NSImage) -> Void)? = nil) {
         let controller = CropWindowController(item: item, completion: completion)
+        WindowRegistry.shared.retain(controller)
         controller.showWindow(nil)
     }
 
@@ -101,15 +102,31 @@ final class CropWindowController: NSWindowController {
 
     @objc private func applyCrop() {
         guard let image = cropView.image else { return }
+        // 没有拖出选区时以整图为基准，手动填宽高才有意义
         var rect = cropView.cropRect
-        if let w = Int(widthField.stringValue), w > 0 {
-            rect.size.width = CGFloat(w)
-            if let h = Int(heightField.stringValue), h > 0 { rect.size.height = CGFloat(h) }
+        if rect.width < 1 || rect.height < 1 {
+            rect = NSRect(origin: .zero, size: image.size)
         }
+        if let w = Int(widthField.stringValue), w > 0 { rect.size.width = CGFloat(w) }
+        if let h = Int(heightField.stringValue), h > 0 { rect.size.height = CGFloat(h) }
+        rect = rect.intersection(NSRect(origin: .zero, size: image.size))
         guard rect.width > 1, rect.height > 1 else { return }
         let result = ImageProcessing.cropped(image, to: rect)
-        if let item {
-            try? ImageProcessing.write(result, to: item, format: item.pathExtension.lowercased() == "png" ? .png : .jpeg)
+
+        // 只有从浏览器直接打开（没有回调）时才落盘；看图窗口里裁剪只改内存，关闭时统一保存
+        if completion == nil, let item, let type = ImageProcessing.writableTypeIdentifier(for: item) {
+            let temp = item.deletingLastPathComponent()
+                .appendingPathComponent(".\(UUID().uuidString).\(item.pathExtension)")
+            do {
+                try ImageProcessing.write(result, to: temp, typeIdentifier: type)
+                _ = try FileManager.default.replaceItemAt(item, withItemAt: temp, resultingItemURL: nil)
+                ThumbnailCache.shared.invalidate(url: item)
+                NotificationCenter.default.post(name: .init("SIVFileChanged"), object: nil)
+            } catch {
+                try? FileManager.default.removeItem(at: temp)
+                NSAlert(error: error).runModal()
+                return
+            }
         }
         completion?(result)
         close()

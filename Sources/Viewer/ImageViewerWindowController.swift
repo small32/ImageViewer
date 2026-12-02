@@ -1,6 +1,6 @@
 import AppKit
 
-final class ImageViewerWindowController: NSWindowController, ZoomImageViewDelegate {
+final class ImageViewerWindowController: NSWindowController, ZoomImageViewDelegate, NSWindowDelegate {
     private var items: [ImageItem]
     private var index: Int
     private let zoomView = ZoomImageView()
@@ -8,6 +8,8 @@ final class ImageViewerWindowController: NSWindowController, ZoomImageViewDelega
     private let nameLabel = NSTextField(labelWithString: "")
     private var filmstrip: NSCollectionView?
     private var slideshowTimer: Timer?
+    private var isDirty = false
+    private var bypassClosePrompt = false
 
     static var active: ImageViewerWindowController?
 
@@ -27,13 +29,26 @@ final class ImageViewerWindowController: NSWindowController, ZoomImageViewDelega
         window.center()
         window.minSize = NSSize(width: 600, height: 400)
         super.init(window: window)
+        window.delegate = self
         buildUI()
         loadCurrent()
+        window.makeFirstResponder(zoomView)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     deinit { slideshowTimer?.invalidate() }
+
+    func windowWillClose(_ notification: Notification) {
+        slideshowTimer?.invalidate()
+        slideshowTimer = nil
+        if ImageViewerWindowController.active === self { ImageViewerWindowController.active = nil }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if bypassClosePrompt { return true }
+        return confirmDiscardIfNeeded()
+    }
 
     private func buildUI() {
         let root = NSView()
@@ -132,14 +147,17 @@ final class ImageViewerWindowController: NSWindowController, ZoomImageViewDelega
     private func loadCurrent() {
         guard items.indices.contains(index) else { return }
         let item = items[index]
+        isDirty = false
         zoomView.image = ImageLoader.fullImage(for: item.url)
         zoomView.caption = item.name
         nameLabel.stringValue = "\(index + 1) / \(items.count)  —  \(item.name)"
-        window?.title = item.name
+        updateTitle()
+        window?.makeFirstResponder(zoomView)
     }
 
     func navigate(_ step: Int) {
         guard !items.isEmpty else { return }
+        guard !isDirty || confirmDiscardIfNeeded() else { return }
         let target = index + step
         if target < 0 || target >= items.count {
             let parent = items[0].url.deletingLastPathComponent()
@@ -173,14 +191,19 @@ final class ImageViewerWindowController: NSWindowController, ZoomImageViewDelega
 
     @objc func previous() { navigate(-1) }
     @objc func next() { navigate(1) }
-    @objc func refresh() { loadCurrent() }
+    @objc func refresh() {
+        guard !isDirty || confirmDiscardIfNeeded() else { return }
+        isDirty = false
+        loadCurrent()
+    }
     @objc func zoomIn() { zoomView.zoomIn() }
     @objc func zoomOut() { zoomView.zoomOut() }
     @objc func fit() { zoomView.setMode(.fit) }
     @objc func actualSize() { zoomView.setMode(.actual) }
     @objc func fullScreen() {
+        bypassClosePrompt = true
         FullScreenWindowController.show(items: items, index: index)
-        close()
+        window?.close()
     }
     @objc func rotateLeft() { editCurrent { ImageProcessing.rotated($0, degrees: -90) } }
     @objc func rotateRight() { editCurrent { ImageProcessing.rotated($0, degrees: 90) } }
@@ -188,18 +211,24 @@ final class ImageViewerWindowController: NSWindowController, ZoomImageViewDelega
     private func editCurrent(_ transform: (NSImage) -> NSImage) {
         guard items.indices.contains(index), let image = zoomView.image else { return }
         zoomView.image = transform(image)
+        isDirty = true
+        updateTitle()
     }
 
     @objc func crop() {
         guard items.indices.contains(index) else { return }
         CropWindowController.show(item: items[index]) { [weak self] image in
             self?.zoomView.image = image
+            self?.isDirty = true
+            self?.updateTitle()
         }
     }
 
     @objc func adjust() {
         AdjustmentsWindowController.show(image: zoomView.image) { [weak self] image in
             self?.zoomView.image = image
+            self?.isDirty = true
+            self?.updateTitle()
         }
     }
 
@@ -213,15 +242,71 @@ final class ImageViewerWindowController: NSWindowController, ZoomImageViewDelega
     }
 
     @objc func saveAs() {
-        guard let image = zoomView.image else { return }
+        guard let image = zoomView.image, let window else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = items[index].displayName + ".jpg"
-        panel.allowedContentTypes = [.jpeg, .png, .tiff]
-        panel.beginSheetModal(for: window!) { response in
+        panel.allowedContentTypes = [.jpeg, .png, .tiff, .heic]
+        panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
-            let format: ExportFormat = url.pathExtension.lowercased() == "png" ? .png : .jpeg
-            try? ImageProcessing.write(image, to: url, format: format)
+            let ext = url.pathExtension.lowercased()
+            let format: ExportFormat
+            switch ext {
+            case "png": format = .png
+            case "tiff", "tif": format = .tiff
+            case "heic": format = .heic
+            default: format = .jpeg
+            }
+            do {
+                try ImageProcessing.write(image, to: url, format: format)
+            } catch { NSAlert(error: error).runModal() }
         }
+    }
+
+    /// 把内存中的修改写回原文件；格式不支持时退回“另存为”
+    @discardableResult
+    private func saveEdits() -> Bool {
+        guard items.indices.contains(index), let image = zoomView.image else { return true }
+        let url = items[index].url
+        guard let type = ImageProcessing.writableTypeIdentifier(for: url) else {
+            saveAs()
+            return false
+        }
+        let temp = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(UUID().uuidString).\(url.pathExtension)")
+        do {
+            try ImageProcessing.write(image, to: temp, typeIdentifier: type)
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: temp, resultingItemURL: nil)
+            ThumbnailCache.shared.invalidate(url: url)
+            NotificationCenter.default.post(name: .init("SIVFileChanged"), object: nil)
+            isDirty = false
+            updateTitle()
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
+            NSAlert(error: error).runModal()
+            return false
+        }
+    }
+
+    private func confirmDiscardIfNeeded() -> Bool {
+        guard isDirty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "保存对图片的修改？"
+        alert.informativeText = "修改尚未写入文件，关闭后将会丢失。"
+        alert.addButton(withTitle: "保存")
+        alert.addButton(withTitle: "不保存")
+        alert.addButton(withTitle: "取消")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return saveEdits()
+        case .alertSecondButtonReturn: return true
+        default: return false
+        }
+    }
+
+    private func updateTitle() {
+        guard items.indices.contains(index) else { return }
+        let base = items[index].name
+        window?.title = isDirty ? "\(base) — 已修改" : base
     }
 
     @objc func toggleSlideshow() {
@@ -236,5 +321,5 @@ final class ImageViewerWindowController: NSWindowController, ZoomImageViewDelega
         }
     }
 
-    @objc func closeWindow() { close() }
+    @objc func closeWindow() { window?.performClose(nil) }
 }

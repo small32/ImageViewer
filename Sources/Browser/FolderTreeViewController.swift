@@ -41,7 +41,7 @@ final class FolderTreeViewController: NSViewController, NSOutlineViewDataSource,
     }
 
     func select(folder: URL) {
-        guard let node = dataSource.node(for: folder) else { return }
+        guard let node = reveal(folder) else { return }
         outline.expandItem(node)
         let row = outline.row(forItem: node)
         if row >= 0 {
@@ -50,6 +50,26 @@ final class FolderTreeViewController: NSViewController, NSOutlineViewDataSource,
             suppressSelectionCallback = false
             outline.scrollRowToVisible(row)
         }
+    }
+
+    /// 目录树是懒加载的，导航到的深层目录可能还没建节点，这里从“主页”逐级下钻补齐
+    private func reveal(_ url: URL) -> FolderNode? {
+        if let node = dataSource.node(for: url) { return node }
+        let target = url.standardizedFileURL
+        guard let home = dataSource.roots.first(where: { $0.kind == .home }) else { return nil }
+        let homePath = home.url.standardizedFileURL.path
+        let targetPath = target.path
+        guard targetPath.hasPrefix(homePath) else { return nil }
+        var current = home
+        for component in targetPath.dropFirst(homePath.count).split(separator: "/").map(String.init) {
+            if current.children == nil { current.children = current.loadChildren() }
+            guard let next = current.children?.first(where: { $0.url.lastPathComponent == component })
+            else { return nil }
+            next.parent = current
+            outline.expandItem(current)
+            current = next
+        }
+        return current
     }
 
     @objc private func doubleClick(_ sender: NSOutlineView) {

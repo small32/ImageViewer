@@ -16,6 +16,7 @@ final class SettingsWindowController: NSWindowController {
 
     static func show() {
         let controller = SettingsWindowController()
+        WindowRegistry.shared.retain(controller)
         controller.showWindow(nil)
     }
 
@@ -85,9 +86,10 @@ final class SettingsWindowController: NSWindowController {
     }
 
     @objc private func chooseMusic() {
+        guard let window else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
-        panel.beginSheetModal(for: window!) { [weak self] response in
+        panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.musicLabel.stringValue = url.path
         }
@@ -95,7 +97,8 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func save() {
         let s = AppSettings.shared
-        s.slideInterval = Double(intervalField.stringValue) ?? 3
+        // 间隔必须大于 0，否则 Timer 会变成忙循环
+        s.slideInterval = max(0.5, Double(intervalField.stringValue) ?? 3)
         s.slideTransition = transitionPopup.titleOfSelectedItem ?? "fade"
         s.slideShuffle = shuffleCheck.state == .on
         s.loopSlideshow = loopCheck.state == .on
